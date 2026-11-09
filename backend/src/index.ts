@@ -5,6 +5,7 @@ import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import walletRouter from "./routes/wallet.js";
 import transferRouter from "./routes/transfer.js";
+import adminRouter from "./routes/admin.js";
 
 import { pool } from "./db.js";
 import authRouter from "./routes/auth.js";
@@ -50,6 +51,7 @@ app.use(
 app.use("/api/auth", authRouter);
 app.use("/api/wallet", walletRouter);
 app.use("/api/wallet/transfers", transferRouter);
+app.use("/api/admin", adminRouter);
 
 app.listen(PORT, () => {
   console.log(`Server is running at http://localhost:${PORT}`);
