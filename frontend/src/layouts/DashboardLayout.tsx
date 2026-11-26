@@ -11,6 +11,7 @@ import {
   X,
   Send,
   ArrowLeftRight,
+  ShieldCheck,
 } from "lucide-react";
 import { NavLink, useNavigate } from "react-router";
 import { useAuth } from "../context/AuthContext";
@@ -37,6 +38,18 @@ const navigation = [
 export function DashboardLayout({ children }: DashboardLayoutProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { user, logout } = useAuth();
+  const visibleNavigation = [
+    ...navigation,
+    ...(user?.role === "admin"
+      ? [
+          {
+            label: "Fund Wallet",
+            path: "/dashboard/admin/fund-wallet",
+            icon: ShieldCheck,
+          },
+        ]
+      : []),
+  ];
   const navigate = useNavigate();
 
   async function handleLogout() {
@@ -75,7 +88,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         </p>
 
         <nav className="space-y-1">
-          {navigation.map((item) => {
+          {visibleNavigation.map((item) => {
             const Icon = item.icon;
 
             return (

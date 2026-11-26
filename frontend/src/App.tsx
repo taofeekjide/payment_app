@@ -1,11 +1,15 @@
+
 import { Navigate, Route, Routes } from "react-router";
 
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { ProtectedRoute } from "./components/ProtectedRoute";
+import { AdminRoute } from "./components/AdminRoute";
+
 import SendMoneyPage from "./pages/SendMoneyPage";
 import TransactionsPage from "./pages/TransactionsPage";
+import FundWalletPage from "./pages/admin/FundWalletPage";
 
 function App() {
   return (
@@ -18,7 +22,17 @@ function App() {
       <Route element={<ProtectedRoute />}>
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/dashboard/send" element={<SendMoneyPage />} />
-        <Route path="/dashboard/transactions" element={<TransactionsPage />} />
+        <Route
+          path="/dashboard/transactions"
+          element={<TransactionsPage />}
+        />
+
+        <Route element={<AdminRoute />}>
+          <Route
+            path="/dashboard/admin/fund-wallet"
+            element={<FundWalletPage />}
+          />
+        </Route>
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
