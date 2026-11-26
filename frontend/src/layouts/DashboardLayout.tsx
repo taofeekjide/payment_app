@@ -9,6 +9,7 @@ import {
   Settings,
   Wallet,
   X,
+  Send,
   ArrowLeftRight,
 } from "lucide-react";
 import { NavLink, useNavigate } from "react-router";
@@ -21,6 +22,16 @@ type DashboardLayoutProps = {
 const navigation = [
   { label: "Overview", path: "/dashboard", icon: LayoutDashboard },
   { label: "My wallet", path: "/dashboard", icon: Wallet },
+  {
+    label: "Send Money",
+    path: "/dashboard/send",
+    icon: Send,
+  },
+  {
+    label: "Transactions",
+    path: "/dashboard/transactions",
+    icon: ArrowLeftRight,
+  },
 ];
 
 export function DashboardLayout({ children }: DashboardLayoutProps) {
@@ -86,16 +97,6 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
               </NavLink>
             );
           })}
-
-          <div className="flex items-center justify-between rounded-xl px-3 py-3 text-sm text-slate-500">
-            <span className="flex items-center gap-3">
-              <ArrowLeftRight size={19} />
-              Transactions
-            </span>
-            <span className="rounded-md bg-slate-800 px-2 py-1 text-[9px] font-semibold uppercase">
-              Soon
-            </span>
-          </div>
         </nav>
       </div>
 

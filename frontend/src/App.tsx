@@ -4,6 +4,8 @@ import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { ProtectedRoute } from "./components/ProtectedRoute";
+import SendMoneyPage from "./pages/SendMoneyPage";
+import TransactionsPage from "./pages/TransactionsPage";
 
 function App() {
   return (
@@ -15,6 +17,8 @@ function App() {
 
       <Route element={<ProtectedRoute />}>
         <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/dashboard/send" element={<SendMoneyPage />} />
+        <Route path="/dashboard/transactions" element={<TransactionsPage />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

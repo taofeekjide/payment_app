@@ -2,7 +2,7 @@ import { Clock3, ShieldCheck } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { DashboardLayout } from "../layouts/DashboardLayout";
 import { WalletBalanceCard } from "../components/dashboard/WalletBalanceCard";
-import { QuickActions } from "../components/dashboard/QuickActions";
+import  QuickActions  from "../components/dashboard/QuickActions";
 import { RecentTransactions } from "../components/dashboard/RecentTransactions";
 
 export function DashboardPage() {

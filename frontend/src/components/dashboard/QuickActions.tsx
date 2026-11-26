@@ -1,76 +1,80 @@
+import { Link } from "react-router";
 import {
-  ArrowDownLeft,
+  Plus,
+  Send,
   ArrowLeftRight,
-  ArrowUpRight,
   History,
+  ArrowUpRight,
 } from "lucide-react";
 
 const actions = [
   {
     title: "Add money",
     description: "Fund your wallet",
-    icon: ArrowDownLeft,
-    color: "bg-emerald-50 text-emerald-700",
+    icon: Plus,
+    href: null,
+    available: false,
   },
   {
     title: "Send money",
-    description: "Transfer to someone",
-    icon: ArrowUpRight,
-    color: "bg-blue-50 text-blue-700",
+    description: "Transfer to another user",
+    icon: Send,
+    href: "/dashboard/send",
+    available: true,
   },
   {
     title: "Transactions",
-    description: "View your activity",
+    description: "View your payment history",
     icon: History,
-    color: "bg-violet-50 text-violet-700",
+    href: "/dashboard/transactions",
+    available: true,
   },
   {
     title: "Transfer",
-    description: "Move your money",
+    description: "Move money between accounts",
     icon: ArrowLeftRight,
-    color: "bg-amber-50 text-amber-700",
+    href: null,
+    available: false,
   },
 ];
 
-export function QuickActions() {
+export default function QuickActions() {
   return (
-    <section>
-      <div className="mb-4">
-        <h2 className="text-base font-bold text-slate-900">Quick actions</h2>
-        <p className="mt-1 text-sm text-slate-400">
-          Common things you can do with your wallet
-        </p>
-      </div>
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {actions.map((action) => {
+        const Icon = action.icon;
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {actions.map((action) => {
-          const Icon = action.icon;
+        const content = (
+          <div className="flex h-full items-center gap-4 rounded-xl border border-slate-200 bg-white p-5 transition hover:border-emerald-300 hover:shadow-sm">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+              <Icon size={21} />
+            </div>
 
-          return (
-            <div
-              key={action.title}
-              className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5"
-            >
-              <div
-                className={`flex h-11 w-11 items-center justify-center rounded-xl ${action.color}`}
-              >
-                <Icon size={21} />
-              </div>
-
-              <h3 className="mt-4 text-sm font-bold text-slate-800">
+            <div className="min-w-0 flex-1">
+              <h3 className="text-sm font-semibold text-slate-900">
                 {action.title}
               </h3>
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-1 text-xs text-slate-500">
                 {action.description}
               </p>
-
-              <span className="mt-3 inline-block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                Coming soon
-              </span>
             </div>
-          );
-        })}
-      </div>
-    </section>
+
+            {action.available ? (
+              <ArrowUpRight size={17} className="text-slate-400" />
+            ) : (
+              <span className="text-xs text-slate-400">Soon</span>
+            )}
+          </div>
+        );
+
+        return action.href ? (
+          <Link key={action.title} to={action.href}>
+            {content}
+          </Link>
+        ) : (
+          <div key={action.title}>{content}</div>
+        );
+      })}
+    </div>
   );
 }
