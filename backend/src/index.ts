@@ -48,6 +48,40 @@ app.use(
   }),
 );
 
+app.use(async (req, res, next) => {
+  const userId = req.session.userId;
+
+  if (!userId) {
+    return next();
+  }
+
+  try {
+    const result = await pool.query("SELECT status FROM users WHERE id = $1", [
+      userId,
+    ]);
+
+    const user = result.rows[0];
+
+    if (!user || user.status !== "active") {
+      return req.session.destroy((error) => {
+        res.clearCookie("payment_app.sid");
+
+        if (error) {
+          return next(error);
+        }
+
+        return res.status(403).json({
+          message: "Your account is suspended or unavailable.",
+        });
+      });
+    }
+
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.use("/api/auth", authRouter);
 app.use("/api/wallet", walletRouter);
 app.use("/api/wallet/transfers", transferRouter);
