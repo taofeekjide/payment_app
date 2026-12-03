@@ -53,6 +53,11 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             path: "/dashboard/admin/users",
             icon: Users,
           },
+          {
+            label: "Admin Overview",
+            path: "/dashboard/admin",
+            icon: LayoutDashboard,
+          },
         ]
       : []),
   ];

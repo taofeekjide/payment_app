@@ -10,6 +10,7 @@ import SendMoneyPage from "./pages/SendMoneyPage";
 import TransactionsPage from "./pages/TransactionsPage";
 import FundWalletPage from "./pages/admin/FundWalletPage";
 import UsersPage from "./pages/admin/UsersPage";
+import AdminOverviewPage from "./pages/admin/AdminOverviewPage";
 
 function App() {
   return (
@@ -30,6 +31,7 @@ function App() {
             element={<FundWalletPage />}
           />
           <Route path="/dashboard/admin/users" element={<UsersPage />} />
+          <Route path="/dashboard/admin" element={<AdminOverviewPage />} />
         </Route>
       </Route>
 

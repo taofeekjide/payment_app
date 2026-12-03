@@ -104,6 +104,88 @@ router.post("/fund-wallet", async (req, res, next) => {
 
 router.use(requireAdmin);
 
+// Admin dashboard overview
+router.get("/overview", async (req, res, next) => {
+  try {
+    const [
+      userStatsResult,
+      walletStatsResult,
+      transferStatsResult,
+      registrationStatsResult,
+      recentTransactionsResult,
+    ] = await Promise.all([
+      pool.query(`
+        SELECT
+          COUNT(*)::int AS total_users,
+          COUNT(*) FILTER (WHERE status = 'active')::int AS active_users,
+          COUNT(*) FILTER (WHERE status = 'suspended')::int AS suspended_users
+        FROM users
+        WHERE role = 'customer'
+      `),
+
+      pool.query(`
+        SELECT
+          COUNT(*)::int AS total_wallets,
+          COALESCE(SUM(balance_kobo), 0)::text AS total_balance_kobo
+        FROM wallets
+      `),
+
+      pool.query(`
+        SELECT
+          COUNT(*)::int AS total_transfers,
+          COALESCE(SUM(amount_kobo), 0)::text AS total_transfer_volume_kobo
+        FROM ledger_transactions
+        WHERE transaction_type = 'transfer'
+          AND status = 'posted'
+      `),
+
+      pool.query(`
+        SELECT
+          TO_CHAR(month_start, 'Mon YYYY') AS month,
+          COUNT(u.id)::int AS registrations
+        FROM generate_series(
+          date_trunc('month', CURRENT_DATE) - INTERVAL '5 months',
+          date_trunc('month', CURRENT_DATE),
+          INTERVAL '1 month'
+        ) AS months(month_start)
+        LEFT JOIN users u
+          ON u.created_at >= month_start
+          AND u.created_at < month_start + INTERVAL '1 month'
+          AND u.role = 'customer'
+        GROUP BY month_start
+        ORDER BY month_start
+      `),
+
+      pool.query(`
+        SELECT
+          lt.id,
+          lt.reference,
+          lt.transaction_type,
+          lt.status,
+          lt.amount_kobo::text AS amount_kobo,
+          lt.created_at,
+          u.full_name AS initiated_by
+        FROM ledger_transactions lt
+        LEFT JOIN users u ON u.id = lt.initiated_by_user_id
+        ORDER BY lt.created_at DESC
+        LIMIT 8
+      `),
+    ]);
+
+    return res.json({
+      overview: {
+        ...userStatsResult.rows[0],
+        ...walletStatsResult.rows[0],
+        ...transferStatsResult.rows[0],
+      },
+      registrations: registrationStatsResult.rows,
+      recentTransactions: recentTransactionsResult.rows,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get("/users", async (req, res, next) => {
   try {
     const page = Math.max(1, Number(req.query.page) || 1);
