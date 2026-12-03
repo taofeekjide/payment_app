@@ -12,6 +12,7 @@ import {
   Send,
   ArrowLeftRight,
   ShieldCheck,
+  Users,
 } from "lucide-react";
 import { NavLink, useNavigate } from "react-router";
 import { useAuth } from "../context/AuthContext";
@@ -46,6 +47,11 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             label: "Fund Wallet",
             path: "/dashboard/admin/fund-wallet",
             icon: ShieldCheck,
+          },
+          {
+            label: "User Management",
+            path: "/dashboard/admin/users",
+            icon: Users,
           },
         ]
       : []),
