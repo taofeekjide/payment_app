@@ -79,7 +79,6 @@ export default function SendMoneyPage() {
 
     setLoading(true);
 
-    // Reuse the same key when retrying an uncertain request.
     const key = requestKey.current ?? crypto.randomUUID();
     requestKey.current = key;
 

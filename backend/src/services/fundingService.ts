@@ -166,7 +166,6 @@ export async function fundWallet(input: FundingInput) {
 
     const transaction = transactionResult.rows[0];
 
-    // Debit the platform account.
     await client.query(
       `INSERT INTO ledger_entries (
           transaction_id,
@@ -178,7 +177,6 @@ export async function fundWallet(input: FundingInput) {
       [transaction.id, platformAccountId, amount.toString()],
     );
 
-    // Credit the user's wallet account.
     await client.query(
       `INSERT INTO ledger_entries (
           transaction_id,

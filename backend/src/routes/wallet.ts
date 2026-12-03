@@ -4,7 +4,6 @@ import { pool } from "../db.js";
 
 const router = Router();
 
-// Get the authenticated user's wallet.
 router.get("/", async (req, res, next) => {
   try {
     const userId = req.session.userId;
@@ -29,7 +28,6 @@ router.get("/", async (req, res, next) => {
   }
 });
 
-// Get the authenticated user's transaction history.
 router.get("/transactions", async (req, res, next) => {
   try {
     const userId = req.session.userId;

@@ -113,7 +113,6 @@ export async function transferFunds(
     await client.query("BEGIN");
     transactionStarted = true;
 
-    // Return the original result if this request was already processed.
     const existing = await client.query(
       `SELECT
           t.id,
@@ -163,7 +162,6 @@ export async function transferFunds(
       };
     }
 
-    // Find an active recipient account.
     const recipientResult = await client.query(
       `SELECT id, full_name, email
        FROM users
@@ -183,7 +181,6 @@ export async function transferFunds(
       throw new TransferError("You cannot transfer money to yourself.", 400);
     }
 
-    // Lock both wallets in a consistent order to reduce deadlocks.
     const walletResult = await client.query(
       `SELECT
           id,
@@ -226,7 +223,6 @@ export async function transferFunds(
 
     const reference = `TRF-${randomUUID()}`;
 
-    // Record the transfer.
     const transactionResult = await client.query(
       `INSERT INTO ledger_transactions (
           reference,
@@ -254,7 +250,6 @@ export async function transferFunds(
 
     const transaction = transactionResult.rows[0];
 
-    // Debit sender's ledger account.
     await client.query(
       `INSERT INTO ledger_entries (
           transaction_id,
@@ -266,7 +261,6 @@ export async function transferFunds(
       [transaction.id, senderWallet.ledger_account_id, amount.toString()],
     );
 
-    // Credit recipient's ledger account.
     await client.query(
       `INSERT INTO ledger_entries (
           transaction_id,
@@ -278,7 +272,6 @@ export async function transferFunds(
       [transaction.id, recipientWallet.ledger_account_id, amount.toString()],
     );
 
-    // Update both cached wallet balances.
     await client.query(
       `UPDATE wallets
        SET balance_kobo = balance_kobo - $1::bigint,
@@ -315,7 +308,6 @@ export async function transferFunds(
       transactionStarted = false;
     }
 
-    // A concurrent retry may have inserted the same request first.
     if (
       typeof error === "object" &&
       error !== null &&
