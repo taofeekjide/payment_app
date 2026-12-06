@@ -104,6 +104,264 @@ router.post("/fund-wallet", async (req, res, next) => {
 
 router.use(requireAdmin);
 
+// GET /api/admin/transactions
+router.get("/transactions", async (req, res, next) => {
+  try {
+    const pageValue = Number(req.query.page);
+    const limitValue = Number(req.query.limit);
+
+    const page = Number.isInteger(pageValue) && pageValue > 0 ? pageValue : 1;
+
+    const limit =
+      Number.isInteger(limitValue) && limitValue > 0
+        ? Math.min(limitValue, 50)
+        : 10;
+
+    const offset = (page - 1) * limit;
+
+    const search =
+      typeof req.query.search === "string" ? req.query.search.trim() : "";
+
+    const type = typeof req.query.type === "string" ? req.query.type : "";
+
+    const status = typeof req.query.status === "string" ? req.query.status : "";
+
+    const from = typeof req.query.from === "string" ? req.query.from : "";
+
+    const to = typeof req.query.to === "string" ? req.query.to : "";
+
+    const allowedTypes = ["transfer", "funding", "withdrawal", "reversal"];
+
+    const allowedStatuses = ["posted", "reversed"];
+
+    const isValidDate = (value: string) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+      !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
+
+    if (type && !allowedTypes.includes(type)) {
+      return res.status(400).json({
+        message: "Invalid transaction type.",
+      });
+    }
+
+    if (status && !allowedStatuses.includes(status)) {
+      return res.status(400).json({
+        message: "Invalid transaction status.",
+      });
+    }
+
+    if ((from && !isValidDate(from)) || (to && !isValidDate(to))) {
+      return res.status(400).json({
+        message: "Invalid date filter. Use YYYY-MM-DD.",
+      });
+    }
+
+    if (from && to && from > to) {
+      return res.status(400).json({
+        message: "Start date cannot be after end date.",
+      });
+    }
+
+    const conditions: string[] = [];
+    const values: unknown[] = [];
+
+    const addCondition = (sql: string, value: unknown) => {
+      values.push(value);
+      conditions.push(sql.replace("?", `$${values.length}`));
+    };
+
+    if (search) {
+      addCondition(
+        `(
+          lt.reference ILIKE ?
+          OR initiator.full_name ILIKE ?
+          OR initiator.email ILIKE ?
+          OR sender.full_name ILIKE ?
+          OR sender.email ILIKE ?
+          OR recipient.full_name ILIKE ?
+          OR recipient.email ILIKE ?
+        )`,
+        `%${search}%`,
+      );
+
+      // The search condition uses the same value for all seven placeholders.
+      const searchParam = values.length;
+      conditions[conditions.length - 1] = `(
+        lt.reference ILIKE $${searchParam}
+        OR initiator.full_name ILIKE $${searchParam}
+        OR initiator.email ILIKE $${searchParam}
+        OR sender.full_name ILIKE $${searchParam}
+        OR sender.email ILIKE $${searchParam}
+        OR recipient.full_name ILIKE $${searchParam}
+        OR recipient.email ILIKE $${searchParam}
+      )`;
+    }
+
+    if (type) {
+      addCondition("lt.transaction_type = ?", type);
+    }
+
+    if (status) {
+      addCondition("lt.status = ?", status);
+    }
+
+    if (from) {
+      addCondition("lt.created_at >= ?::date", from);
+    }
+
+    if (to) {
+      addCondition("lt.created_at < (?::date + INTERVAL '1 day')", to);
+    }
+
+    const whereClause = conditions.length
+      ? `WHERE ${conditions.join(" AND ")}`
+      : "";
+
+    const joins = `
+      FROM ledger_transactions lt
+      LEFT JOIN users initiator
+        ON initiator.id = lt.initiated_by_user_id
+      LEFT JOIN wallets source_wallet
+        ON source_wallet.id = lt.source_wallet_id
+      LEFT JOIN users sender
+        ON sender.id = source_wallet.user_id
+      LEFT JOIN wallets destination_wallet
+        ON destination_wallet.id = lt.destination_wallet_id
+      LEFT JOIN users recipient
+        ON recipient.id = destination_wallet.user_id
+    `;
+
+    const countResult = await pool.query(
+      `SELECT COUNT(*)::int AS total ${joins} ${whereClause}`,
+      values,
+    );
+
+    const listValues = [...values, limit, offset];
+
+    const transactionsResult = await pool.query(
+      `
+        SELECT
+          lt.id,
+          lt.reference,
+          lt.transaction_type,
+          lt.status,
+          lt.amount_kobo::text AS amount_kobo,
+          lt.description,
+          lt.created_at,
+          initiator.full_name AS initiated_by,
+          initiator.email AS initiator_email,
+          sender.full_name AS sender_name,
+          sender.email AS sender_email,
+          recipient.full_name AS recipient_name,
+          recipient.email AS recipient_email
+        ${joins}
+        ${whereClause}
+        ORDER BY lt.created_at DESC
+        LIMIT $${listValues.length - 1}
+        OFFSET $${listValues.length}
+      `,
+      listValues,
+    );
+
+    const total = countResult.rows[0].total;
+
+    return res.json({
+      transactions: transactionsResult.rows,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/admin/transactions/:id
+router.get("/transactions/:id", async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    const uuidRegex =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+    if (!uuidRegex.test(id)) {
+      return res.status(400).json({
+        message: "Invalid transaction ID.",
+      });
+    }
+
+    const transactionResult = await pool.query(
+      `
+        SELECT
+          lt.id,
+          lt.reference,
+          lt.transaction_type,
+          lt.status,
+          lt.amount_kobo::text AS amount_kobo,
+          lt.description,
+          lt.created_at,
+          lt.initiated_by_user_id,
+          initiator.full_name AS initiated_by,
+          initiator.email AS initiator_email,
+          sender.full_name AS sender_name,
+          sender.email AS sender_email,
+          recipient.full_name AS recipient_name,
+          recipient.email AS recipient_email
+        FROM ledger_transactions lt
+        LEFT JOIN users initiator
+          ON initiator.id = lt.initiated_by_user_id
+        LEFT JOIN wallets source_wallet
+          ON source_wallet.id = lt.source_wallet_id
+        LEFT JOIN users sender
+          ON sender.id = source_wallet.user_id
+        LEFT JOIN wallets destination_wallet
+          ON destination_wallet.id = lt.destination_wallet_id
+        LEFT JOIN users recipient
+          ON recipient.id = destination_wallet.user_id
+        WHERE lt.id = $1
+      `,
+      [id],
+    );
+
+    if (transactionResult.rows.length === 0) {
+      return res.status(404).json({
+        message: "Transaction not found.",
+      });
+    }
+
+    const entriesResult = await pool.query(
+      `
+        SELECT
+          le.id,
+          le.entry_type,
+          le.amount_kobo::text AS amount_kobo,
+          le.created_at,
+          la.account_type,
+          la.currency,
+          account_user.full_name AS account_owner
+        FROM ledger_entries le
+        JOIN ledger_accounts la
+          ON la.id = le.ledger_account_id
+        LEFT JOIN users account_user
+          ON account_user.id = la.user_id
+        WHERE le.transaction_id = $1
+        ORDER BY le.created_at ASC, le.id ASC
+      `,
+      [id],
+    );
+
+    return res.json({
+      transaction: transactionResult.rows[0],
+      entries: entriesResult.rows,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // Admin dashboard overview
 router.get("/overview", async (req, res, next) => {
   try {

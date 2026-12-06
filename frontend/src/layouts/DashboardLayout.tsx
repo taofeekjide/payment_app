@@ -23,7 +23,6 @@ type DashboardLayoutProps = {
 
 const navigation = [
   { label: "Overview", path: "/dashboard", icon: LayoutDashboard },
-  { label: "My wallet", path: "/dashboard", icon: Wallet },
   {
     label: "Send Money",
     path: "/dashboard/send",
@@ -44,6 +43,11 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     ...(user?.role === "admin"
       ? [
           {
+            label: "Admin Overview",
+            path: "/dashboard/admin",
+            icon: LayoutDashboard,
+          },
+          {
             label: "Fund Wallet",
             path: "/dashboard/admin/fund-wallet",
             icon: ShieldCheck,
@@ -52,11 +56,6 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             label: "User Management",
             path: "/dashboard/admin/users",
             icon: Users,
-          },
-          {
-            label: "Admin Overview",
-            path: "/dashboard/admin",
-            icon: LayoutDashboard,
           },
         ]
       : []),
