@@ -1,16 +1,26 @@
 import { randomUUID } from "node:crypto";
 import { pool } from "../db.js";
 import { TransferError } from "./transferService.js";
+import { createAuditLog } from "./auditLogService.js";
 
 type FundingInput = {
   adminUserId: string;
   recipientEmail: string;
   amountKobo: string;
   idempotencyKey: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
 };
 
 export async function fundWallet(input: FundingInput) {
-  const { adminUserId, recipientEmail, amountKobo, idempotencyKey } = input;
+  const {
+    adminUserId,
+    recipientEmail,
+    amountKobo,
+    idempotencyKey,
+    ipAddress = null,
+    userAgent = null,
+  } = input;
 
   const email = recipientEmail.trim().toLowerCase();
 
@@ -195,6 +205,22 @@ export async function fundWallet(input: FundingInput) {
        WHERE id = $2`,
       [amount.toString(), wallet.id],
     );
+
+    await createAuditLog(client, {
+      adminUserId,
+      action: "wallet.funded",
+      targetType: "wallet",
+      targetId: wallet.id,
+      details: {
+        recipientName: recipient.full_name,
+        recipientEmail: recipient.email,
+        amountKobo: amount.toString(),
+        currency: "NGN",
+        reference,
+      },
+      ipAddress,
+      userAgent,
+    });
 
     await client.query("COMMIT");
     transactionStarted = false;

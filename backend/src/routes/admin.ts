@@ -7,6 +7,7 @@ import {
 import { pool } from "../db.js";
 import { fundWallet } from "../services/fundingService.js";
 import { TransferError } from "../services/transferService.js";
+import { createAuditLog } from "../services/auditLogService.js";
 
 const router = Router();
 
@@ -83,6 +84,8 @@ router.post("/fund-wallet", async (req, res, next) => {
       recipientEmail,
       amountKobo,
       idempotencyKey,
+      ipAddress: req.ip ?? null,
+      userAgent: req.get("user-agent") ?? null,
     });
 
     return res.status(result.reused ? 200 : 201).json({
@@ -103,6 +106,99 @@ router.post("/fund-wallet", async (req, res, next) => {
 });
 
 router.use(requireAdmin);
+
+// GET /api/admin/audit-logs
+router.get("/audit-logs", async (req, res, next) => {
+  try {
+    const page = Math.max(Number(req.query.page) || 1, 1);
+    const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 100);
+    const offset = (page - 1) * limit;
+
+    const search = String(req.query.search ?? "").trim();
+    const action = String(req.query.action ?? "").trim();
+    const targetType = String(req.query.targetType ?? "").trim();
+
+    const conditions: string[] = [];
+    const values: unknown[] = [];
+
+    if (search) {
+      values.push(`%${search}%`);
+      const index = values.length;
+
+      conditions.push(`
+        (
+          admin.full_name ILIKE $${index}
+          OR admin.email ILIKE $${index}
+          OR al.action ILIKE $${index}
+          OR al.target_type ILIKE $${index}
+          OR al.target_id::text ILIKE $${index}
+        )
+      `);
+    }
+
+    if (action) {
+      values.push(action);
+      conditions.push(`al.action = $${values.length}`);
+    }
+
+    if (targetType) {
+      values.push(targetType);
+      conditions.push(`al.target_type = $${values.length}`);
+    }
+
+    const whereClause = conditions.length
+      ? `WHERE ${conditions.join(" AND ")}`
+      : "";
+
+    const countResult = await pool.query(
+      `
+        SELECT COUNT(*)::int AS total
+        FROM admin_audit_logs al
+        JOIN users admin ON admin.id = al.admin_user_id
+        ${whereClause}
+      `,
+      values,
+    );
+
+    const total = countResult.rows[0].total;
+
+    const logsResult = await pool.query(
+      `
+        SELECT
+          al.id,
+          al.action,
+          al.target_type,
+          al.target_id,
+          al.details,
+          al.ip_address,
+          al.user_agent,
+          al.created_at,
+          admin.id AS admin_id,
+          admin.full_name AS admin_name,
+          admin.email AS admin_email
+        FROM admin_audit_logs al
+        JOIN users admin ON admin.id = al.admin_user_id
+        ${whereClause}
+        ORDER BY al.created_at DESC
+        LIMIT $${values.length + 1}
+        OFFSET $${values.length + 2}
+      `,
+      [...values, limit, offset],
+    );
+
+    return res.json({
+      logs: logsResult.rows,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
 
 router.get("/wallets", async (req, res, next) => {
   try {
@@ -268,6 +364,8 @@ router.patch("/wallets/:id/status", async (req, res, next) => {
   const { id } = req.params;
   const { status } = req.body;
 
+  const adminUserId = req.session.userId;
+
   if (!UUID_REGEX.test(id)) {
     return res.status(400).json({ message: "Invalid wallet ID." });
   }
@@ -321,6 +419,21 @@ router.patch("/wallets/:id/status", async (req, res, next) => {
       `,
       [status, id],
     );
+
+    await createAuditLog(client, {
+      adminUserId: adminUserId!,
+      action: status === "frozen" ? "wallet.frozen" : "wallet.unfrozen",
+      targetType: "wallet",
+      targetId: id,
+      details: {
+        previousStatus: currentStatus,
+        newStatus: status,
+        balanceKobo: updateResult.rows[0].balance_kobo,
+        currency: updateResult.rows[0].currency,
+      },
+      ipAddress: req.ip ?? null,
+      userAgent: req.get("user-agent") ?? null,
+    });
 
     await client.query("COMMIT");
 
@@ -786,6 +899,8 @@ router.get("/users/:id", async (req, res, next) => {
 });
 
 router.patch("/users/:id/status", async (req, res, next) => {
+  let client;
+
   try {
     const { id } = req.params;
     const { status } = req.body ?? {};
@@ -794,6 +909,12 @@ router.patch("/users/:id/status", async (req, res, next) => {
     if (!UUID_REGEX.test(id)) {
       return res.status(400).json({
         message: "Invalid user ID.",
+      });
+    }
+
+    if (!adminUserId) {
+      return res.status(401).json({
+        message: "Authentication required.",
       });
     }
 
@@ -809,25 +930,77 @@ router.patch("/users/:id/status", async (req, res, next) => {
       });
     }
 
-    const result = await pool.query(
-      `UPDATE users
-       SET status = $1, updated_at = NOW()
-       WHERE id = $2 AND role = 'customer'
-       RETURNING
-         id,
-         full_name AS "fullName",
-         email,
-         role,
-         status,
-         updated_at AS "updatedAt"`,
-      [status, id],
+    client = await pool.connect();
+    await client.query("BEGIN");
+
+    const currentResult = await client.query(
+      `
+        SELECT id, full_name, email, status
+        FROM users
+        WHERE id = $1
+          AND role = 'customer'
+        FOR UPDATE
+      `,
+      [id],
     );
 
-    if (result.rows.length === 0) {
+    if (currentResult.rows.length === 0) {
+      await client.query("ROLLBACK");
+
       return res.status(404).json({
         message: "Customer not found.",
       });
     }
+
+    const currentUser = currentResult.rows[0];
+
+    if (currentUser.status === status) {
+      await client.query("COMMIT");
+
+      return res.json({
+        message: `Customer account is already ${status}.`,
+        user: {
+          id: currentUser.id,
+          fullName: currentUser.full_name,
+          email: currentUser.email,
+          status: currentUser.status,
+        },
+      });
+    }
+
+    const result = await client.query(
+      `
+        UPDATE users
+        SET status = $1, updated_at = NOW()
+        WHERE id = $2
+        RETURNING
+          id,
+          full_name AS "fullName",
+          email,
+          role,
+          status,
+          updated_at AS "updatedAt"
+      `,
+      [status, id],
+    );
+
+    await createAuditLog(client, {
+      adminUserId,
+      action:
+        status === "suspended" ? "customer.suspended" : "customer.reactivated",
+      targetType: "customer",
+      targetId: id,
+      details: {
+        customerName: currentUser.full_name,
+        customerEmail: currentUser.email,
+        previousStatus: currentUser.status,
+        newStatus: status,
+      },
+      ipAddress: req.ip ?? null,
+      userAgent: req.get("user-agent") ?? null,
+    });
+
+    await client.query("COMMIT");
 
     return res.json({
       message:
@@ -837,7 +1010,13 @@ router.patch("/users/:id/status", async (req, res, next) => {
       user: result.rows[0],
     });
   } catch (error) {
+    if (client) {
+      await client.query("ROLLBACK").catch(() => undefined);
+    }
+
     next(error);
+  } finally {
+    client?.release();
   }
 });
 
