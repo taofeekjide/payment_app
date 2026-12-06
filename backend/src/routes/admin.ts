@@ -104,7 +104,243 @@ router.post("/fund-wallet", async (req, res, next) => {
 
 router.use(requireAdmin);
 
-// GET /api/admin/transactions
+router.get("/wallets", async (req, res, next) => {
+  try {
+    const page = Math.max(Number(req.query.page) || 1, 1);
+    const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 100);
+    const offset = (page - 1) * limit;
+
+    const search = String(req.query.search ?? "").trim();
+    const status = String(req.query.status ?? "").trim();
+
+    const conditions: string[] = ["u.role = 'customer'"];
+    const values: unknown[] = [];
+
+    if (search) {
+      values.push(`%${search}%`);
+      const index = values.length;
+
+      conditions.push(`
+        (
+          u.full_name ILIKE $${index}
+          OR u.email ILIKE $${index}
+          OR w.id::text ILIKE $${index}
+        )
+      `);
+    }
+
+    if (["active", "frozen", "closed"].includes(status)) {
+      values.push(status);
+      conditions.push(`w.status = $${values.length}`);
+    }
+
+    const whereClause = conditions.join(" AND ");
+
+    const countResult = await pool.query(
+      `
+        SELECT COUNT(*)::int AS total
+        FROM wallets w
+        JOIN users u ON u.id = w.user_id
+        WHERE ${whereClause}
+      `,
+      values,
+    );
+
+    const total = countResult.rows[0].total;
+
+    const walletResult = await pool.query(
+      `
+        SELECT
+          w.id,
+          w.user_id,
+          w.balance_kobo::text AS balance_kobo,
+          w.currency,
+          w.status,
+          w.created_at,
+          u.full_name,
+          u.email
+        FROM wallets w
+        JOIN users u ON u.id = w.user_id
+        WHERE ${whereClause}
+        ORDER BY w.created_at DESC
+        LIMIT $${values.length + 1}
+        OFFSET $${values.length + 2}
+      `,
+      [...values, limit, offset],
+    );
+
+    return res.json({
+      wallets: walletResult.rows,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get("/wallets/:id", async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!UUID_REGEX.test(id)) {
+      return res.status(400).json({ message: "Invalid wallet ID." });
+    }
+
+    const walletResult = await pool.query(
+      `
+        SELECT
+          w.id,
+          w.user_id,
+          w.balance_kobo::text AS balance_kobo,
+          w.currency,
+          w.status,
+          w.created_at,
+          u.full_name,
+          u.email,
+          u.role,
+          u.status AS user_status,
+          u.created_at AS user_created_at
+        FROM wallets w
+        JOIN users u ON u.id = w.user_id
+        WHERE w.id = $1
+          AND u.role = 'customer'
+      `,
+      [id],
+    );
+
+    if (walletResult.rows.length === 0) {
+      return res.status(404).json({ message: "Wallet not found." });
+    }
+
+    const transactionsResult = await pool.query(
+      `
+        SELECT
+          lt.id,
+          lt.reference,
+          lt.transaction_type,
+          lt.status,
+          lt.amount_kobo::text AS amount_kobo,
+          lt.description,
+          lt.created_at,
+          CASE
+            WHEN lt.source_wallet_id = $1 THEN 'debit'
+            WHEN lt.destination_wallet_id = $1 THEN 'credit'
+            ELSE 'other'
+          END AS wallet_direction,
+          CASE
+            WHEN lt.source_wallet_id = $1 THEN recipient.full_name
+            WHEN lt.destination_wallet_id = $1 THEN sender.full_name
+            ELSE NULL
+          END AS other_party
+        FROM ledger_transactions lt
+        LEFT JOIN wallets source_wallet
+          ON source_wallet.id = lt.source_wallet_id
+        LEFT JOIN users sender
+          ON sender.id = source_wallet.user_id
+        LEFT JOIN wallets destination_wallet
+          ON destination_wallet.id = lt.destination_wallet_id
+        LEFT JOIN users recipient
+          ON recipient.id = destination_wallet.user_id
+        WHERE
+          lt.source_wallet_id = $1
+          OR lt.destination_wallet_id = $1
+        ORDER BY lt.created_at DESC
+        LIMIT 50
+      `,
+      [id],
+    );
+
+    return res.json({
+      wallet: walletResult.rows[0],
+      transactions: transactionsResult.rows,
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.patch("/wallets/:id/status", async (req, res, next) => {
+  const { id } = req.params;
+  const { status } = req.body;
+
+  if (!UUID_REGEX.test(id)) {
+    return res.status(400).json({ message: "Invalid wallet ID." });
+  }
+
+  if (!["active", "frozen"].includes(status)) {
+    return res.status(400).json({
+      message: "Wallet status must be either active or frozen.",
+    });
+  }
+
+  let client;
+
+  try {
+    client = await pool.connect();
+    await client.query("BEGIN");
+
+    const walletResult = await client.query(
+      `
+        SELECT w.id, w.status, u.role
+        FROM wallets w
+        JOIN users u ON u.id = w.user_id
+        WHERE w.id = $1
+        FOR UPDATE OF w
+      `,
+      [id],
+    );
+
+    if (
+      walletResult.rows.length === 0 ||
+      walletResult.rows[0].role !== "customer"
+    ) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ message: "Customer wallet not found." });
+    }
+
+    const currentStatus = walletResult.rows[0].status;
+
+    if (currentStatus === "closed") {
+      await client.query("ROLLBACK");
+      return res.status(400).json({
+        message: "Closed wallets cannot be modified.",
+      });
+    }
+
+    const updateResult = await client.query(
+      `
+        UPDATE wallets
+        SET status = $1
+        WHERE id = $2
+        RETURNING id, status, balance_kobo::text AS balance_kobo, currency
+      `,
+      [status, id],
+    );
+
+    await client.query("COMMIT");
+
+    return res.json({
+      message:
+        status === "frozen"
+          ? "Wallet frozen successfully."
+          : "Wallet reactivated successfully.",
+      wallet: updateResult.rows[0],
+    });
+  } catch (error) {
+    if (client) {
+      await client.query("ROLLBACK").catch(() => undefined);
+    }
+    return next(error);
+  } finally {
+    client?.release();
+  }
+});
+
 router.get("/transactions", async (req, res, next) => {
   try {
     const pageValue = Number(req.query.page);
@@ -184,7 +420,6 @@ router.get("/transactions", async (req, res, next) => {
         `%${search}%`,
       );
 
-      // The search condition uses the same value for all seven placeholders.
       const searchParam = values.length;
       conditions[conditions.length - 1] = `(
         lt.reference ILIKE $${searchParam}
@@ -279,7 +514,6 @@ router.get("/transactions", async (req, res, next) => {
   }
 });
 
-// GET /api/admin/transactions/:id
 router.get("/transactions/:id", async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -362,7 +596,6 @@ router.get("/transactions/:id", async (req, res, next) => {
   }
 });
 
-// Admin dashboard overview
 router.get("/overview", async (req, res, next) => {
   try {
     const [
