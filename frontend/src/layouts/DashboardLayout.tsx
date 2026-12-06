@@ -63,6 +63,11 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             path: "/dashboard/admin/transactions",
             icon: ReceiptText,
           },
+          {
+            label: "Wallet Management",
+            path: "/dashboard/admin/wallets",
+            icon: Wallet,
+          },
         ]
       : []),
   ];

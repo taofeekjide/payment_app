@@ -12,6 +12,7 @@ import FundWalletPage from "./pages/admin/FundWalletPage";
 import UsersPage from "./pages/admin/UsersPage";
 import AdminOverviewPage from "./pages/admin/AdminOverviewPage";
 import AdminTransactionsPage from "./pages/admin/AdminTransactionsPage";
+import WalletsPage from "./pages/admin/WalletsPage.js";
 
 function App() {
   return (
@@ -37,6 +38,7 @@ function App() {
             path="/dashboard/admin/transactions"
             element={<AdminTransactionsPage />}
           />
+          <Route path="/dashboard/admin/wallets" element={<WalletsPage />} />
         </Route>
       </Route>
 
