@@ -13,6 +13,7 @@ import {
   ArrowLeftRight,
   ShieldCheck,
   Users,
+  ReceiptText,
 } from "lucide-react";
 import { NavLink, useNavigate } from "react-router";
 import { useAuth } from "../context/AuthContext";
@@ -56,6 +57,11 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             label: "User Management",
             path: "/dashboard/admin/users",
             icon: Users,
+          },
+          {
+            label: "Transactions",
+            path: "/dashboard/admin/transactions",
+            icon: ReceiptText,
           },
         ]
       : []),
@@ -103,7 +109,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
             return (
               <NavLink
-                key={item.label}
+                key={item.path}
                 to={item.path}
                 onClick={() => setMobileMenuOpen(false)}
                 end
