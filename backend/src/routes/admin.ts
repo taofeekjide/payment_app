@@ -790,6 +790,120 @@ router.get("/overview", async (req, res, next) => {
   }
 });
 
+router.get("/reports", async (req, res, next) => {
+  try {
+    const [
+      transactionStatsResult,
+      transactionBreakdownResult,
+      dailyTransactionsResult,
+      userStatsResult,
+      walletStatsResult,
+      dailyRegistrationsResult,
+    ] = await Promise.all([
+      // Overall transaction statistics
+      pool.query(`
+        SELECT
+          COUNT(*)::int AS total_transactions,
+          COUNT(*) FILTER (WHERE status = 'posted')::int AS successful_transactions,
+          COUNT(*) FILTER (WHERE status = 'pending')::int AS pending_transactions,
+          COUNT(*) FILTER (
+            WHERE status IN ('failed', 'reversed')
+          )::int AS unsuccessful_transactions,
+          COALESCE(
+            SUM(amount_kobo) FILTER (WHERE status = 'posted'),
+            0
+          )::text AS total_transaction_volume_kobo
+        FROM ledger_transactions
+      `),
+
+      // transaction type and status
+      pool.query(`
+        SELECT
+          transaction_type,
+          status,
+          COUNT(*)::int AS transaction_count,
+          COALESCE(SUM(amount_kobo), 0)::text AS volume_kobo
+        FROM ledger_transactions
+        GROUP BY transaction_type, status
+        ORDER BY transaction_type, status
+      `),
+
+      // Daily transactions since the last 30 days
+      pool.query(`
+        SELECT
+          TO_CHAR(days.day, 'YYYY-MM-DD') AS date,
+          COUNT(lt.id)::int AS transaction_count,
+          COALESCE(
+            SUM(lt.amount_kobo) FILTER (WHERE lt.status = 'posted'),
+            0
+          )::text AS volume_kobo
+        FROM generate_series(
+          CURRENT_DATE - INTERVAL '29 days',
+          CURRENT_DATE,
+          INTERVAL '1 day'
+        ) AS days(day)
+        LEFT JOIN ledger_transactions lt
+          ON lt.created_at >= days.day
+          AND lt.created_at < days.day + INTERVAL '1 day'
+        GROUP BY days.day
+        ORDER BY days.day
+      `),
+
+      // Customers or users statistics
+      pool.query(`
+        SELECT
+          COUNT(*)::int AS total_customers,
+          COUNT(*) FILTER (WHERE status = 'active')::int AS active_customers,
+          COUNT(*) FILTER (WHERE status = 'suspended')::int AS suspended_customers
+        FROM users
+        WHERE role = 'customer'
+      `),
+
+      // Wallet statistics
+      pool.query(`
+        SELECT
+          COUNT(*)::int AS total_wallets,
+          COUNT(*) FILTER (WHERE status = 'active')::int AS active_wallets,
+          COUNT(*) FILTER (WHERE status = 'frozen')::int AS frozen_wallets,
+          COUNT(*) FILTER (WHERE status = 'closed')::int AS closed_wallets,
+          COALESCE(SUM(balance_kobo), 0)::text AS total_wallet_balance_kobo
+        FROM wallets
+      `),
+
+      // Daily customers or users registrations since the last 30 days
+      pool.query(`
+        SELECT
+          TO_CHAR(days.day, 'YYYY-MM-DD') AS date,
+          COUNT(u.id)::int AS registrations
+        FROM generate_series(
+          CURRENT_DATE - INTERVAL '29 days',
+          CURRENT_DATE,
+          INTERVAL '1 day'
+        ) AS days(day)
+        LEFT JOIN users u
+          ON u.created_at >= days.day
+          AND u.created_at < days.day + INTERVAL '1 day'
+          AND u.role = 'customer'
+        GROUP BY days.day
+        ORDER BY days.day
+      `),
+    ]);
+
+    return res.json({
+      reports: {
+        transactions: transactionStatsResult.rows[0],
+        transactionBreakdown: transactionBreakdownResult.rows,
+        dailyTransactions: dailyTransactionsResult.rows,
+        customers: userStatsResult.rows[0],
+        wallets: walletStatsResult.rows[0],
+        dailyRegistrations: dailyRegistrationsResult.rows,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get("/users", async (req, res, next) => {
   try {
     const page = Math.max(1, Number(req.query.page) || 1);
