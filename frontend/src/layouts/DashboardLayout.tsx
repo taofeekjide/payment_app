@@ -15,6 +15,7 @@ import {
   Users,
   ReceiptText,
   ClipboardList,
+  BarChart3,
 } from "lucide-react";
 import { NavLink, useNavigate } from "react-router";
 import { useAuth } from "../context/AuthContext";
@@ -73,6 +74,11 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             label: "Audit Logs",
             path: "/dashboard/admin/audit-logs",
             icon: ClipboardList,
+          },
+          {
+            label: "Reports & Analytics",
+            path: "/dashboard/admin/reports",
+            icon: BarChart3,
           },
         ]
       : []),
