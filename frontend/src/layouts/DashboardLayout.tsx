@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Bell,
   ChevronDown,
@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { NavLink, useNavigate } from "react-router";
 import { useAuth } from "../context/AuthContext";
+import { getUnreadCount } from "../services/notificationService.js";
 
 type DashboardLayoutProps = {
   children: React.ReactNode;
@@ -40,7 +41,36 @@ const navigation = [
 
 export function DashboardLayout({ children }: DashboardLayoutProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    let mounted = true;
+
+    async function loadUnreadCount() {
+      try {
+        const count = await getUnreadCount();
+
+        if (mounted) {
+          setUnreadCount(count);
+        }
+      } catch (error) {
+        console.error("Failed to load notification count:", error);
+      }
+    }
+
+    loadUnreadCount();
+
+    const interval = window.setInterval(loadUnreadCount, 30000);
+
+    return () => {
+      mounted = false;
+      window.clearInterval(interval);
+    };
+  }, []);
+
   const visibleNavigation = [
     ...navigation,
     ...(user?.role === "admin"
@@ -83,7 +113,6 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         ]
       : []),
   ];
-  const navigate = useNavigate();
 
   async function handleLogout() {
     try {
@@ -171,12 +200,10 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
   return (
     <div className="min-h-screen bg-[#F5F7FA]">
-      {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[260px] bg-[#102033] lg:block">
         {sidebar}
       </aside>
 
-      {/* Mobile sidebar */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <button
@@ -191,7 +218,6 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
       )}
 
       <div className="lg:pl-[260px]">
-        {/* Top navigation */}
         <header className="sticky top-0 z-20 flex h-[76px] items-center justify-between border-b border-slate-200 bg-white/95 px-5 backdrop-blur sm:px-8">
           <div className="flex items-center gap-3">
             <button
@@ -212,11 +238,17 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
           <div className="flex items-center gap-3 sm:gap-5">
             <button
-              aria-label="Notifications"
+              onClick={() => navigate("/dashboard/notifications")}
+              aria-label={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ""}`}
               className="relative rounded-full p-2 text-slate-500 transition hover:bg-slate-100"
             >
               <Bell size={20} />
-              <span className="absolute right-2 top-2 h-2 w-2 rounded-full border-2 border-white bg-emerald-500" />
+
+              {unreadCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-bold text-white">
+                  {unreadCount > 99 ? "99+" : unreadCount}
+                </span>
+              )}
             </button>
 
             <div className="hidden h-8 w-px bg-slate-200 sm:block" />
