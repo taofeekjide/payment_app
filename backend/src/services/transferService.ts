@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { pool } from "../db.js";
+import { createNotification } from "./notificationService.js";
 
 type TransferInput = {
   senderUserId: string;
@@ -44,6 +45,13 @@ function validateAmount(amountKobo: string): bigint {
   }
 
   return amount;
+}
+
+function formatNaira(amountKobo: bigint): string {
+  const naira = amountKobo / 100n;
+  const kobo = (amountKobo % 100n).toString().padStart(2, "0");
+
+  return `₦${naira.toLocaleString("en-NG")}.${kobo}`;
 }
 
 async function findExistingTransfer(
@@ -181,6 +189,19 @@ export async function transferFunds(
       throw new TransferError("You cannot transfer money to yourself.", 400);
     }
 
+    const senderResult = await client.query(
+      `SELECT full_name
+       FROM users
+       WHERE id = $1`,
+      [senderUserId],
+    );
+
+    if (senderResult.rows.length === 0) {
+      throw new TransferError("Sender account not found.", 404);
+    }
+
+    const senderName = senderResult.rows[0].full_name;
+
     const walletResult = await client.query(
       `SELECT
           id,
@@ -287,6 +308,38 @@ export async function transferFunds(
        WHERE id = $2`,
       [amount.toString(), recipientWallet.id],
     );
+
+    // tonotify the sender.
+    await createNotification(client, {
+      userId: senderUserId,
+      type: "transfer.sent",
+      title: "Transfer successful",
+      message: `You successfully sent ${formatNaira(amount)} to ${recipientUser.full_name}.`,
+      data: {
+        transactionId: transaction.id,
+        reference: transaction.reference,
+        amountKobo: amount.toString(),
+        recipientUserId: recipientUser.id,
+        recipientName: recipientUser.full_name,
+        recipientEmail: recipientUser.email,
+      },
+    });
+
+    // to Notify the recipient.
+    await createNotification(client, {
+      userId: recipientUser.id,
+      actorUserId: senderUserId,
+      type: "transfer.received",
+      title: "Money received",
+      message: `You received ${formatNaira(amount)} from ${senderName}.`,
+      data: {
+        transactionId: transaction.id,
+        reference: transaction.reference,
+        amountKobo: amount.toString(),
+        senderUserId,
+        senderName,
+      },
+    });
 
     await client.query("COMMIT");
     transactionStarted = false;
