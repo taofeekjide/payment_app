@@ -8,6 +8,7 @@ import { pool } from "../db.js";
 import { fundWallet } from "../services/fundingService.js";
 import { TransferError } from "../services/transferService.js";
 import { createAuditLog } from "../services/auditLogService.js";
+import { createNotification } from "../services/notificationService.js";
 
 const router = Router();
 
@@ -384,7 +385,7 @@ router.patch("/wallets/:id/status", async (req, res, next) => {
 
     const walletResult = await client.query(
       `
-        SELECT w.id, w.status, u.role
+        SELECT w.id, w.user_id, w.status, u.role
         FROM wallets w
         JOIN users u ON u.id = w.user_id
         WHERE w.id = $1
@@ -401,7 +402,8 @@ router.patch("/wallets/:id/status", async (req, res, next) => {
       return res.status(404).json({ message: "Customer wallet not found." });
     }
 
-    const currentStatus = walletResult.rows[0].status;
+    const wallet = walletResult.rows[0];
+    const currentStatus = wallet.status;
 
     if (currentStatus === "closed") {
       await client.query("ROLLBACK");
@@ -434,6 +436,26 @@ router.patch("/wallets/:id/status", async (req, res, next) => {
       ipAddress: req.ip ?? null,
       userAgent: req.get("user-agent") ?? null,
     });
+
+    // Notify the customer when the wallet status changes.
+    if (currentStatus !== status) {
+      const isFrozen = status === "frozen";
+
+      await createNotification(client, {
+        userId: wallet.user_id,
+        actorUserId: adminUserId!,
+        type: isFrozen ? "wallet.frozen" : "wallet.reactivated",
+        title: isFrozen ? "Wallet frozen" : "Wallet reactivated",
+        message: isFrozen
+          ? "Your wallet has been frozen by an administrator. You cannot currently make transactions."
+          : "Your wallet has been reactivated. You can now make transactions again.",
+        data: {
+          walletId: wallet.id,
+          previousStatus: currentStatus,
+          newStatus: status,
+        },
+      });
+    }
 
     await client.query("COMMIT");
 

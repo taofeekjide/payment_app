@@ -309,7 +309,7 @@ export async function transferFunds(
       [amount.toString(), recipientWallet.id],
     );
 
-    // tonotify the sender.
+    // to Notify the sender.
     await createNotification(client, {
       userId: senderUserId,
       type: "transfer.sent",
