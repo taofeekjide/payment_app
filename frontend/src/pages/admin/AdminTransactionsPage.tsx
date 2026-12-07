@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   ArrowDownLeft,
+  ArrowLeft,
   ArrowUpRight,
   Download,
   Eye,
@@ -16,6 +17,7 @@ import {
   type LedgerEntry,
   type TransactionFilters,
 } from "../../services/adminTransactionService";
+import { Link } from "react-router";
 
 function formatNaira(kobo: string | number) {
   return new Intl.NumberFormat("en-NG", {
@@ -382,6 +384,13 @@ export default function AdminTransactionsPage() {
   return (
     <DashboardLayout>
       <div className="space-y-6">
+        <Link
+          to="/dashboard"
+          className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-slate-900"
+        >
+          <ArrowLeft size={16} />
+          Back to dashboard
+        </Link>
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <p className="text-sm font-medium text-green-600">Administration</p>

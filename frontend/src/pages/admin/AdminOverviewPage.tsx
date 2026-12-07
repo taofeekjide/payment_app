@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   Activity,
   ArrowDownLeft,
+  ArrowLeft,
   ArrowUpRight,
   RefreshCw,
   ShieldCheck,
@@ -14,6 +15,7 @@ import {
   adminOverviewService,
   type AdminOverviewResponse,
 } from "../../services/adminOverviewService";
+import { Link } from "react-router";
 
 function formatNaira(kobo: string | number) {
   const amount = Number(kobo) / 100;
@@ -96,6 +98,13 @@ export default function AdminOverviewPage() {
   return (
     <DashboardLayout>
       <div className="space-y-7">
+        <Link
+          to="/dashboard"
+          className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-slate-900"
+        >
+          <ArrowLeft size={16} />
+          Back to dashboard
+        </Link>
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <p className="text-sm font-medium text-green-600">Administration</p>

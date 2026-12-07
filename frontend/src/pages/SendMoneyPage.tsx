@@ -12,6 +12,7 @@ import {
 import { Input } from "../components/Input";
 import { Button } from "../components/Button";
 import { transferService } from "../services/transferService";
+import { DashboardLayout } from "../layouts/DashboardLayout";
 
 function nairaToKobo(value: string): string | null {
   const normalized = value.trim().replace(/,/g, "");
@@ -155,6 +156,7 @@ export default function SendMoneyPage() {
   }
 
   return (
+    <DashboardLayout>
     <div className="mx-auto max-w-2xl">
       <Link
         to="/dashboard"
@@ -257,5 +259,6 @@ export default function SendMoneyPage() {
         </Button>
       </form>
     </div>
+    </DashboardLayout>
   );
 }

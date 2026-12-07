@@ -10,6 +10,7 @@ import {
   Ban,
   CheckCircle2,
   X,
+  ArrowLeft,
 } from "lucide-react";
 
 import { DashboardLayout } from "../../layouts/DashboardLayout";
@@ -20,6 +21,7 @@ import {
   type AdminUser,
   type AdminUserDetails,
 } from "../../services/adminUsersService";
+import { Link } from "react-router";
 
 function formatNaira(kobo: string, currency = "NGN") {
   const amount = Number(BigInt(kobo || "0")) / 100;
@@ -135,6 +137,13 @@ export default function UsersPage() {
   return (
     <DashboardLayout>
       <div className="space-y-7">
+        <Link
+          to="/dashboard"
+          className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-slate-900"
+        >
+          <ArrowLeft size={16} />
+          Back to dashboard
+        </Link>
         <section className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-sm font-medium text-slate-400">Administration</p>

@@ -83,7 +83,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             icon: Users,
           },
           {
-            label: "Transactions",
+            label: "Users Transactions",
             path: "/dashboard/admin/transactions",
             icon: ReceiptText,
           },

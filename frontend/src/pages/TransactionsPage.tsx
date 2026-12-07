@@ -10,6 +10,8 @@ import {
 import { Button } from "../components/Button";
 import { transactionService } from "../services/transactionService";
 import type { Transaction } from "../types/transaction";
+import { DashboardLayout } from "../layouts/DashboardLayout";
+
 
 function formatNaira(kobo: string) {
   const amount = BigInt(kobo);
@@ -51,6 +53,7 @@ export default function TransactionsPage() {
   }, []);
 
   return (
+    <DashboardLayout>
     <div className="mx-auto max-w-5xl">
       <Link
         to="/dashboard"
@@ -175,5 +178,6 @@ export default function TransactionsPage() {
         )}
       </div>
     </div>
+    </DashboardLayout>
   );
 }
