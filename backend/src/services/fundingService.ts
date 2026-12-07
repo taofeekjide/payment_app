@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { pool } from "../db.js";
 import { TransferError } from "./transferService.js";
 import { createAuditLog } from "./auditLogService.js";
+import { createNotification } from "./notificationService.js";
 
 type FundingInput = {
   adminUserId: string;
@@ -11,6 +12,13 @@ type FundingInput = {
   ipAddress?: string | null;
   userAgent?: string | null;
 };
+
+function formatNaira(amountKobo: bigint): string {
+  const naira = amountKobo / 100n;
+  const kobo = (amountKobo % 100n).toString().padStart(2, "0");
+
+  return `₦${naira.toLocaleString("en-NG")}.${kobo}`;
+}
 
 export async function fundWallet(input: FundingInput) {
   const {
@@ -220,6 +228,21 @@ export async function fundWallet(input: FundingInput) {
       },
       ipAddress,
       userAgent,
+    });
+
+    // Notify the customer about the successful wallet funding.
+    await createNotification(client, {
+      userId: recipient.id,
+      actorUserId: adminUserId,
+      type: "wallet.funded",
+      title: "Wallet funded",
+      message: `${formatNaira(amount)} has been added to your wallet.`,
+      data: {
+        transactionId: transaction.id,
+        reference: transaction.reference,
+        amountKobo: amount.toString(),
+        currency: "NGN",
+      },
     });
 
     await client.query("COMMIT");
