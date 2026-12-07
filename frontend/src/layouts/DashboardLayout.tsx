@@ -27,11 +27,7 @@ type DashboardLayoutProps = {
 
 const navigation = [
   { label: "Overview", path: "/dashboard", icon: LayoutDashboard },
-  {
-    label: "Send Money",
-    path: "/dashboard/send",
-    icon: Send,
-  },
+  { label: "Send Money", path: "/dashboard/send", icon: Send },
   {
     label: "Transactions",
     path: "/dashboard/transactions",
@@ -52,17 +48,13 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     async function loadUnreadCount() {
       try {
         const count = await getUnreadCount();
-
-        if (mounted) {
-          setUnreadCount(count);
-        }
+        if (mounted) setUnreadCount(count);
       } catch (error) {
         console.error("Failed to load notification count:", error);
       }
     }
 
     loadUnreadCount();
-
     const interval = window.setInterval(loadUnreadCount, 30000);
 
     return () => {
@@ -117,6 +109,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   async function handleLogout() {
     try {
       await logout();
+      setMobileMenuOpen(false);
       navigate("/login", { replace: true });
     } catch (error) {
       console.error("Logout failed:", error);
@@ -124,8 +117,9 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   }
 
   const sidebar = (
-    <div className="flex h-full flex-col">
-      <div className="flex h-[76px] items-center justify-between border-b border-slate-800 px-6">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
+      {/* Brand */}
+      <div className="flex h-[76px] shrink-0 items-center justify-between border-b border-slate-800 px-6">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400 text-[#102033]">
             <Wallet size={21} strokeWidth={2.5} />
@@ -144,7 +138,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         </button>
       </div>
 
-      <div className="px-4 py-7">
+      {/* Scrollable navigation */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-7">
         <p className="mb-3 px-3 text-[11px] font-semibold uppercase tracking-[0.15em] text-slate-500">
           Workspace
         </p>
@@ -175,7 +170,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         </nav>
       </div>
 
-      <div className="mt-auto space-y-1 border-t border-slate-800 p-4">
+      {/* Fixed bottom section */}
+      <div className="shrink-0 space-y-1 border-t border-slate-800 bg-[#102033] p-4">
         <div className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-slate-400">
           <Settings size={18} />
           Settings
@@ -200,7 +196,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
   return (
     <div className="min-h-screen bg-[#F5F7FA]">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[260px] bg-[#102033] lg:block">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden h-dvh w-[260px] overflow-hidden bg-[#102033] lg:block">
         {sidebar}
       </aside>
 
@@ -211,7 +207,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             onClick={() => setMobileMenuOpen(false)}
             className="absolute inset-0 bg-slate-950/50"
           />
-          <aside className="absolute inset-y-0 left-0 w-[280px] bg-[#102033] shadow-2xl">
+          <aside className="absolute inset-y-0 left-0 h-dvh w-[280px] overflow-hidden bg-[#102033] shadow-2xl">
             {sidebar}
           </aside>
         </div>
@@ -243,7 +239,6 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
               className="relative rounded-full p-2 text-slate-500 transition hover:bg-slate-100"
             >
               <Bell size={20} />
-
               {unreadCount > 0 && (
                 <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-bold text-white">
                   {unreadCount > 99 ? "99+" : unreadCount}
