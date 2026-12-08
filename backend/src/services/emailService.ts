@@ -7,50 +7,46 @@ type SendEmailInput = {
   text?: string;
 };
 
-const emailHost = process.env.EMAIL_HOST;
-const emailPort = Number(process.env.EMAIL_PORT || 587);
-const emailSecure = process.env.EMAIL_SECURE === "true";
-const emailUser = process.env.EMAIL_USER;
-const emailPassword = process.env.EMAIL_PASSWORD;
+const { EMAIL_HOST, EMAIL_USER, EMAIL_PASSWORD, EMAIL_FROM } = process.env;
 
-const emailFrom =
-  process.env.EMAIL_FROM || "PayFlow <notifications@payflow.local>";
+const EMAIL_PORT = Number(process.env.EMAIL_PORT || 587);
+const EMAIL_SECURE = process.env.EMAIL_SECURE === "true";
 
-const emailConfigured = Boolean(emailHost && emailUser && emailPassword);
+const emailConfigured = Boolean(
+  EMAIL_HOST && EMAIL_USER && EMAIL_PASSWORD && EMAIL_FROM,
+);
 
 const transporter = emailConfigured
   ? nodemailer.createTransport({
-      host: emailHost,
-      port: emailPort,
-      secure: emailSecure,
+      host: EMAIL_HOST,
+      port: EMAIL_PORT,
+      secure: EMAIL_SECURE,
       auth: {
-        user: emailUser,
-        pass: emailPassword,
+        user: EMAIL_USER,
+        pass: EMAIL_PASSWORD,
       },
     })
   : null;
 
 export async function sendEmail(input: SendEmailInput): Promise<boolean> {
   if (!transporter) {
-    console.warn("Email not sent: SMTP configuration is incomplete.");
+    console.error("Email service is not properly configured.");
     return false;
   }
 
   try {
     await transporter.sendMail({
-      from: emailFrom,
+      from: EMAIL_FROM,
       to: input.to,
       subject: input.subject,
       text: input.text,
       html: input.html,
     });
 
-    console.log(`Email sent successfully to ${input.to}`);
-
+    console.log(`Email successfully sent to ${input.to}`);
     return true;
   } catch (error) {
     console.error("Email delivery failed:", error);
-
     return false;
   }
 }
