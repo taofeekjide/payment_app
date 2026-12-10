@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { pool } from "../db.js";
 import { createNotification } from "./notificationService.js";
+import { sendEmail } from "./emailService.js";
 
 type TransferInput = {
   senderUserId: string;
@@ -52,6 +53,169 @@ function formatNaira(amountKobo: bigint): string {
   const kobo = (amountKobo % 100n).toString().padStart(2, "0");
 
   return `₦${naira.toLocaleString("en-NG")}.${kobo}`;
+}
+
+function escapeHtml(value: string): string {
+  const entities: Record<string, string> = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;",
+  };
+
+  return value.replace(
+    /[&<>"']/g,
+    (character) => entities[character] ?? character,
+  );
+}
+
+function createTransferEmailTemplate(input: {
+  recipientName: string;
+  heading: string;
+  message: string;
+  amount: string;
+  reference: string;
+  transactionLabel: string;
+  counterpartyLabel: string;
+  counterpartyName: string;
+  successMessage: string;
+}) {
+  const recipientName = escapeHtml(input.recipientName);
+  const heading = escapeHtml(input.heading);
+  const message = escapeHtml(input.message);
+  const amount = escapeHtml(input.amount);
+  const reference = escapeHtml(input.reference);
+  const transactionLabel = escapeHtml(input.transactionLabel);
+  const counterpartyLabel = escapeHtml(input.counterpartyLabel);
+  const counterpartyName = escapeHtml(input.counterpartyName);
+  const successMessage = escapeHtml(input.successMessage);
+
+  return `
+    <!DOCTYPE html>
+    <html>
+      <body style="margin:0;padding:0;background-color:#f5f7fa;font-family:Arial,sans-serif;color:#102033;">
+        <div style="max-width:600px;margin:30px auto;padding:0 15px;">
+          <div style="background:#102033;padding:25px;text-align:center;border-radius:14px 14px 0 0;">
+            <h1 style="margin:0;color:#34d399;font-size:28px;">PayFlow</h1>
+          </div>
+
+          <div style="background:#ffffff;padding:35px 30px;border-radius:0 0 14px 14px;">
+            <p style="font-size:15px;">Hello ${recipientName},</p>
+
+            <h2 style="font-size:23px;margin-bottom:10px;">${heading}</h2>
+
+            <p style="color:#64748b;line-height:1.7;">
+              ${message}
+            </p>
+
+            <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:25px;margin:25px 0;text-align:center;">
+              <p style="margin:0;color:#64748b;font-size:13px;">Amount</p>
+              <h1 style="margin:10px 0;color:#059669;font-size:32px;">
+                ${amount}
+              </h1>
+              <p style="margin:0;color:#059669;font-size:13px;">
+                ${successMessage}
+              </p>
+            </div>
+
+            <div style="border-top:1px solid #e2e8f0;padding-top:20px;">
+              <table style="width:100%;font-size:14px;border-collapse:collapse;">
+                <tr>
+                  <td style="padding:10px 0;color:#64748b;">${transactionLabel}</td>
+                  <td style="padding:10px 0;text-align:right;font-weight:bold;">Transfer</td>
+                </tr>
+                <tr>
+                  <td style="padding:10px 0;color:#64748b;">${counterpartyLabel}</td>
+                  <td style="padding:10px 0;text-align:right;font-weight:bold;">${counterpartyName}</td>
+                </tr>
+                <tr>
+                  <td style="padding:10px 0;color:#64748b;">Reference</td>
+                  <td style="padding:10px 0;text-align:right;font-weight:bold;word-break:break-all;">${reference}</td>
+                </tr>
+              </table>
+            </div>
+
+            <p style="margin-top:30px;color:#64748b;font-size:13px;line-height:1.6;">
+              If you did not expect this transaction, please contact PayFlow support.
+            </p>
+
+            <p style="margin-top:25px;font-size:14px;">
+              Thank you for using <strong>PayFlow</strong>.
+            </p>
+          </div>
+
+          <p style="text-align:center;color:#94a3b8;font-size:12px;margin:20px 0;">
+            This is an automated notification from PayFlow. Please do not reply to this email.
+          </p>
+        </div>
+      </body>
+    </html>
+  `;
+}
+
+async function sendTransferEmails(input: {
+  senderName: string;
+  senderEmail: string;
+  recipientName: string;
+  recipientEmail: string;
+  amount: string;
+  reference: string;
+}) {
+  const {
+    senderName,
+    senderEmail,
+    recipientName,
+    recipientEmail,
+    amount,
+    reference,
+  } = input;
+
+  const senderEmailHtml = createTransferEmailTemplate({
+    recipientName: senderName,
+    heading: "Transfer successful!",
+    message: `Your transfer to ${recipientName} has been completed successfully.`,
+    amount,
+    reference,
+    transactionLabel: "Transaction type",
+    counterpartyLabel: "Sent to",
+    counterpartyName: recipientName,
+    successMessage: "Your transfer was successful.",
+  });
+
+  const recipientEmailHtml = createTransferEmailTemplate({
+    recipientName,
+    heading: "Money received!",
+    message: `You have received a transfer from ${senderName}.`,
+    amount,
+    reference,
+    transactionLabel: "Transaction type",
+    counterpartyLabel: "Received from",
+    counterpartyName: senderName,
+    successMessage: "Money has been credited to your wallet.",
+  });
+
+  const results = await Promise.allSettled([
+    sendEmail({
+      to: senderEmail,
+      subject: "PayFlow - Transfer Successful",
+      text: `Hello ${senderName}, you successfully sent ${amount} to ${recipientName}. Reference: ${reference}.`,
+      html: senderEmailHtml,
+    }),
+
+    sendEmail({
+      to: recipientEmail,
+      subject: "PayFlow - Money Received",
+      text: `Hello ${recipientName}, you received ${amount} from ${senderName}. Reference: ${reference}.`,
+      html: recipientEmailHtml,
+    }),
+  ]);
+
+  results.forEach((result) => {
+    if (result.status === "rejected") {
+      console.error("Transfer email notification failed:", result.reason);
+    }
+  });
 }
 
 async function findExistingTransfer(
@@ -190,7 +354,7 @@ export async function transferFunds(
     }
 
     const senderResult = await client.query(
-      `SELECT full_name
+      `SELECT full_name, email
        FROM users
        WHERE id = $1`,
       [senderUserId],
@@ -201,6 +365,7 @@ export async function transferFunds(
     }
 
     const senderName = senderResult.rows[0].full_name;
+    const senderEmail = senderResult.rows[0].email;
 
     const walletResult = await client.query(
       `SELECT
@@ -309,7 +474,7 @@ export async function transferFunds(
       [amount.toString(), recipientWallet.id],
     );
 
-    // to Notify the sender.
+    // In-app notification for sender.
     await createNotification(client, {
       userId: senderUserId,
       type: "transfer.sent",
@@ -325,7 +490,7 @@ export async function transferFunds(
       },
     });
 
-    // to Notify the recipient.
+    // In-app notification for recipient.
     await createNotification(client, {
       userId: recipientUser.id,
       actorUserId: senderUserId,
@@ -343,6 +508,21 @@ export async function transferFunds(
 
     await client.query("COMMIT");
     transactionStarted = false;
+
+    // Send emails only after the database transaction commits.
+    // Email failures must never reverse a successful transfer.
+    try {
+      await sendTransferEmails({
+        senderName,
+        senderEmail,
+        recipientName: recipientUser.full_name,
+        recipientEmail: recipientUser.email,
+        amount: formatNaira(amount),
+        reference: transaction.reference,
+      });
+    } catch (emailError) {
+      console.error("Transfer email processing failed:", emailError);
+    }
 
     return {
       id: transaction.id,
