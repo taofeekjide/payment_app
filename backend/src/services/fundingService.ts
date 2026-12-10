@@ -3,6 +3,7 @@ import { pool } from "../db.js";
 import { TransferError } from "./transferService.js";
 import { createAuditLog } from "./auditLogService.js";
 import { createNotification } from "./notificationService.js";
+import { sendEmail } from "./emailService.js";
 
 type FundingInput = {
   adminUserId: string;
@@ -18,6 +19,78 @@ function formatNaira(amountKobo: bigint): string {
   const kobo = (amountKobo % 100n).toString().padStart(2, "0");
 
   return `₦${naira.toLocaleString("en-NG")}.${kobo}`;
+}
+
+function escapeHtml(value: string): string {
+  const entities: Record<string, string> = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;",
+  };
+
+  return value.replace(
+    /[&<>"']/g,
+    (character) => entities[character] ?? character,
+  );
+}
+
+async function sendFundingEmail(input: {
+  recipientName: string;
+  recipientEmail: string;
+  amount: bigint;
+  reference: string;
+  balance: bigint;
+}) {
+  const name = escapeHtml(input.recipientName);
+  const amount = formatNaira(input.amount);
+  const balance = formatNaira(input.balance);
+  const reference = escapeHtml(input.reference);
+
+  await sendEmail({
+    to: input.recipientEmail,
+    subject: "PayFlow - Your wallet has been funded",
+    text: `Hello ${input.recipientName},
+
+Your PayFlow wallet has been successfully funded.
+
+Amount credited: ${amount}
+Updated wallet balance: ${balance}
+Transaction reference: ${input.reference}
+
+Thank you for using PayFlow.`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 30px; color: #102033; background: #f8fafc;">
+        <div style="background: #102033; padding: 25px; border-radius: 12px; text-align: center;">
+          <h1 style="color: #34d399; margin: 0;">PayFlow</h1>
+        </div>
+
+        <div style="background: #ffffff; padding: 30px; margin-top: 20px; border-radius: 12px;">
+          <h2 style="margin-top: 0;">Wallet funded successfully!</h2>
+
+          <p>Hello ${name},</p>
+
+          <p>Your PayFlow wallet has been successfully credited.</p>
+
+          <div style="background: #ecfdf5; padding: 20px; border-radius: 10px; text-align: center; margin: 25px 0;">
+            <p style="margin: 0; color: #64748b; font-size: 14px;">Amount credited</p>
+            <h1 style="color: #059669; margin: 10px 0;">${amount}</h1>
+          </div>
+
+          <p><strong>Updated wallet balance:</strong> ${balance}</p>
+          <p><strong>Transaction reference:</strong></p>
+          <p style="font-size: 13px; color: #475569; word-break: break-all;">${reference}</p>
+
+          <p style="margin-top: 25px;">Thank you for using PayFlow.</p>
+        </div>
+
+        <p style="color: #94a3b8; font-size: 12px; text-align: center; margin-top: 20px;">
+          This is an automated transaction notification from PayFlow.
+        </p>
+      </div>
+    `,
+  });
 }
 
 export async function fundWallet(input: FundingInput) {
@@ -206,13 +279,16 @@ export async function fundWallet(input: FundingInput) {
       [transaction.id, wallet.ledger_account_id, amount.toString()],
     );
 
-    await client.query(
+    const balanceResult = await client.query(
       `UPDATE wallets
        SET balance_kobo = balance_kobo + $1::bigint,
            updated_at = NOW()
-       WHERE id = $2`,
+       WHERE id = $2
+       RETURNING balance_kobo`,
       [amount.toString(), wallet.id],
     );
+
+    const updatedBalance = BigInt(balanceResult.rows[0].balance_kobo);
 
     await createAuditLog(client, {
       adminUserId,
@@ -230,7 +306,6 @@ export async function fundWallet(input: FundingInput) {
       userAgent,
     });
 
-    // Notify the customer about the successful wallet funding.
     await createNotification(client, {
       userId: recipient.id,
       actorUserId: adminUserId,
@@ -247,6 +322,20 @@ export async function fundWallet(input: FundingInput) {
 
     await client.query("COMMIT");
     transactionStarted = false;
+
+    // Send email only after the funding transaction commits.
+    // Email failure must not undo a successful wallet funding.
+    try {
+      await sendFundingEmail({
+        recipientName: recipient.full_name,
+        recipientEmail: recipient.email,
+        amount,
+        reference: transaction.reference,
+        balance: updatedBalance,
+      });
+    } catch (emailError) {
+      console.error("Wallet funding email failed:", emailError);
+    }
 
     return {
       id: transaction.id,
