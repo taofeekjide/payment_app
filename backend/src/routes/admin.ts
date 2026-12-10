@@ -9,8 +9,104 @@ import { fundWallet } from "../services/fundingService.js";
 import { TransferError } from "../services/transferService.js";
 import { createAuditLog } from "../services/auditLogService.js";
 import { createNotification } from "../services/notificationService.js";
+import { sendEmail } from "../services/emailService.js";
 
 const router = Router();
+
+function escapeHtml(value: string): string {
+  const entities: Record<string, string> = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;",
+  };
+
+  return value.replace(
+    /[&<>"']/g,
+    (character) => entities[character] ?? character,
+  );
+}
+
+async function sendWalletStatusEmail(input: {
+  recipientName: string;
+  recipientEmail: string;
+  walletId: string;
+  status: "frozen" | "active";
+}) {
+  const isFrozen = input.status === "frozen";
+  const name = escapeHtml(input.recipientName);
+  const walletId = escapeHtml(input.walletId);
+
+  const subject = isFrozen
+    ? "PayFlow - Your wallet has been frozen"
+    : "PayFlow - Your wallet has been reactivated";
+
+  const heading = isFrozen
+    ? "Wallet temporarily frozen"
+    : "Wallet successfully reactivated";
+
+  const message = isFrozen
+    ? "Your PayFlow wallet has been frozen by an administrator. You cannot currently send or receive transactions using this wallet."
+    : "Your PayFlow wallet has been reactivated. You can now use your wallet to send and receive transactions again.";
+
+  const text = `
+Hello ${input.recipientName},
+
+${heading}.
+
+${message}
+
+Wallet ID: ${input.walletId}
+
+If you have questions, please contact support.
+
+PayFlow Team.
+`;
+
+  await sendEmail({
+    to: input.recipientEmail,
+    subject,
+    text,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 30px; color: #102033; background: #f8fafc;">
+        <div style="background: #102033; padding: 25px; border-radius: 12px; text-align: center;">
+          <h1 style="color: #34d399; margin: 0;">PayFlow</h1>
+        </div>
+
+        <div style="background: #ffffff; padding: 30px; margin-top: 20px; border-radius: 12px;">
+          <h2>${heading}</h2>
+
+          <p>Hello ${name},</p>
+
+          <p>${message}</p>
+
+          <div style="background: ${isFrozen ? "#fff7ed" : "#ecfdf5"}; padding: 18px; border-radius: 10px; margin: 25px 0;">
+            <strong>Wallet status:</strong>
+            <span style="color: ${isFrozen ? "#c2410c" : "#059669"}; font-weight: bold;">
+              ${isFrozen ? "FROZEN" : "ACTIVE"}
+            </span>
+          </div>
+
+          <p><strong>Wallet ID:</strong></p>
+          <p style="font-size: 13px; color: #475569; word-break: break-all;">
+            ${walletId}
+          </p>
+
+          <p style="margin-top: 25px;">
+            If you have questions, please contact support.
+          </p>
+
+          <p>PayFlow Team.</p>
+        </div>
+
+        <p style="color: #94a3b8; font-size: 12px; text-align: center; margin-top: 20px;">
+          This is an automated notification from PayFlow.
+        </p>
+      </div>
+    `,
+  });
+}
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -385,10 +481,11 @@ router.patch("/wallets/:id/status", async (req, res, next) => {
 
     const walletResult = await client.query(
       `
-        SELECT w.id, w.user_id, w.status, u.role
-        FROM wallets w
-        JOIN users u ON u.id = w.user_id
-        WHERE w.id = $1
+        SELECT w.id, w.user_id, 
+        w.status, u.role, u.full_name, u.email 
+        FROM wallets w 
+        JOIN users u ON u.id = w.user_id 
+        WHERE w.id = $1 
         FOR UPDATE OF w
       `,
       [id],
@@ -458,6 +555,20 @@ router.patch("/wallets/:id/status", async (req, res, next) => {
     }
 
     await client.query("COMMIT");
+
+    // Send email  when the wallet status changes.
+    if (currentStatus !== status) {
+      try {
+        await sendWalletStatusEmail({
+          recipientName: wallet.full_name,
+          recipientEmail: wallet.email,
+          walletId: wallet.id,
+          status: status as "frozen" | "active",
+        });
+      } catch (emailError) {
+        console.error("Wallet status email failed:", emailError);
+      }
+    }
 
     return res.json({
       message:
