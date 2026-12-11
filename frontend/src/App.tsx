@@ -16,6 +16,8 @@ import WalletsPage from "./pages/admin/WalletsPage.js";
 import AuditLogsPage from "./pages/admin/AuditLogsPage.js";
 import AdminReportsPage from "./pages/admin/AdminReportsPage.js";
 import NotificationsPage from "./pages/NotificationsPage";
+import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
+import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 
 function App() {
   return (
@@ -24,6 +26,8 @@ function App() {
 
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
 
       <Route element={<ProtectedRoute />}>
         <Route path="/dashboard" element={<DashboardPage />} />

@@ -80,6 +80,15 @@ export function LoginPage() {
           {...register("password")}
         />
 
+        <div className="flex justify-end">
+          <Link
+            to="/forgot-password"
+            className="text-sm font-semibold text-emerald-700 hover:text-emerald-800"
+          >
+            Forgot password?
+          </Link>
+        </div>
+
         {serverError && (
           <div
             role="alert"
