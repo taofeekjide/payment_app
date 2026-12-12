@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -19,8 +19,15 @@ type LoginFormData = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { login } = useAuth();
+
+  const initialMessage =
+    (location.state as { message?: string } | null)?.message ?? "";
+
   const [serverError, setServerError] = useState("");
+  const [successMessage] = useState(initialMessage);
+  const [submittedEmail, setSubmittedEmail] = useState("");
 
   const {
     register,
@@ -32,6 +39,7 @@ export function LoginPage() {
 
   async function onSubmit(data: LoginFormData) {
     setServerError("");
+    setSubmittedEmail(data.email.trim());
 
     try {
       await login(data);
@@ -89,12 +97,39 @@ export function LoginPage() {
           </Link>
         </div>
 
+        {successMessage && (
+          <div
+            role="status"
+            className="rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
+          >
+            {successMessage}
+          </div>
+        )}
+
         {serverError && (
           <div
             role="alert"
-            className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600"
+            className="space-y-3 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600"
           >
-            {serverError}
+            <p>{serverError}</p>
+
+            <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold">
+              <Link
+                to="/verify-email"
+                state={{ email: submittedEmail }}
+                className="text-emerald-700 hover:text-emerald-800"
+              >
+                Verify email
+              </Link>
+
+              <Link
+                to="/resend-verification"
+                state={{ email: submittedEmail }}
+                className="text-emerald-700 hover:text-emerald-800"
+              >
+                Resend verification code
+              </Link>
+            </div>
           </div>
         )}
 

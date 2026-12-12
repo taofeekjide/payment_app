@@ -54,10 +54,10 @@ export function RegisterPage() {
         password: data.password,
       });
 
-      navigate("/login", {
+      navigate("/verify-email", {
         replace: true,
         state: {
-          message: "Your account has been created. Please log in.",
+          email: data.email.trim(),
         },
       });
     } catch (error) {
