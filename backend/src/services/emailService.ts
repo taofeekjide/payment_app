@@ -10,7 +10,6 @@ type SendEmailInput = {
 const { EMAIL_HOST, EMAIL_USER, EMAIL_PASSWORD, EMAIL_FROM } = process.env;
 
 const EMAIL_PORT = Number(process.env.EMAIL_PORT || 587);
-const EMAIL_SECURE = process.env.EMAIL_SECURE === "true";
 
 const emailConfigured = Boolean(
   EMAIL_HOST && EMAIL_USER && EMAIL_PASSWORD && EMAIL_FROM,
@@ -20,11 +19,23 @@ const transporter = emailConfigured
   ? nodemailer.createTransport({
       host: EMAIL_HOST,
       port: EMAIL_PORT,
-      secure: EMAIL_SECURE,
+      secure: false,
+      requireTLS: true,
+
       auth: {
         user: EMAIL_USER,
         pass: EMAIL_PASSWORD,
       },
+
+      tls: {
+        minVersion: "TLSv1.2",
+      },
+
+      connectionTimeout: 30000,
+      greetingTimeout: 30000,
+      socketTimeout: 60000,
+
+      pool: false,
     })
   : null;
 
@@ -44,9 +55,11 @@ export async function sendEmail(input: SendEmailInput): Promise<boolean> {
     });
 
     console.log(`Email successfully sent to ${input.to}`);
+
     return true;
   } catch (error) {
     console.error("Email delivery failed:", error);
+
     return false;
   }
 }

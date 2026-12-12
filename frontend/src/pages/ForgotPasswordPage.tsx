@@ -52,8 +52,8 @@ export function ForgotPasswordPage() {
       title={success ? "Check your email" : "Forgot your password?"}
       description={
         success
-          ? "If an account exists with that email, a password reset link has been sent."
-          : "Enter the email address associated with your PayFlow account. We'll send you a link to reset your password."
+          ? "If an account exists with that email, a password reset code has been sent."
+          : "Enter the email address associated with your PayFlow account. We'll send you an 8-digit password reset code."
       }
       footer={
         <Link
@@ -73,10 +73,10 @@ export function ForgotPasswordPage() {
 
           <div>
             <h3 className="font-semibold text-slate-900">
-              Password reset requested
+              Password reset code requested
             </h3>
             <p className="mt-2 text-sm leading-6 text-slate-500">
-              Check your inbox and follow the instructions in the email.
+              Check your inbox for your 8-digit code. It expires in 30 minutes.
               Remember to check your spam folder too.
             </p>
           </div>
@@ -88,6 +88,13 @@ export function ForgotPasswordPage() {
           >
             Try another email
           </Button>
+
+          <Link
+            to="/reset-password"
+            className="block text-sm font-semibold text-emerald-700 hover:text-emerald-800"
+          >
+            I already have a reset code
+          </Link>
         </div>
       ) : (
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
@@ -116,7 +123,7 @@ export function ForgotPasswordPage() {
             className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 text-sm font-semibold shadow-lg shadow-emerald-600/15 hover:bg-emerald-700"
           >
             <Mail size={18} />
-            {isSubmitting ? "Sending..." : "Send reset link"}
+            {isSubmitting ? "Sending..." : "Send reset code"}
           </Button>
         </form>
       )}

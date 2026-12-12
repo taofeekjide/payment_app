@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowRight, CheckCircle2, LockKeyhole } from "lucide-react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -12,6 +12,8 @@ import { apiRequest } from "../services/api.js";
 
 const schema = z
   .object({
+    email: z.string().trim().email("Enter a valid email address."),
+    code: z.string().regex(/^\d{8}$/, "Enter your 8-digit reset code."),
     password: z
       .string()
       .min(8, "Password must contain at least 8 characters.")
@@ -26,10 +28,7 @@ const schema = z
 type FormData = z.infer<typeof schema>;
 
 export function ResetPasswordPage() {
-  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-
-  const token = searchParams.get("token");
 
   const [serverError, setServerError] = useState("");
   const [success, setSuccess] = useState(false);
@@ -45,18 +44,12 @@ export function ResetPasswordPage() {
   async function onSubmit(data: FormData) {
     setServerError("");
 
-    if (!token || !/^[a-f0-9]{64}$/.test(token)) {
-      setServerError(
-        "This password reset link is invalid. Please request a new one.",
-      );
-      return;
-    }
-
     try {
       await apiRequest("/auth/reset-password", {
         method: "POST",
         body: {
-          token,
+          email: data.email,
+          code: data.code,
           password: data.password,
         },
       });
@@ -77,7 +70,7 @@ export function ResetPasswordPage() {
       description={
         success
           ? "Your PayFlow password has been changed successfully."
-          : "Choose a strong password that you haven't used before."
+          : "Enter the reset code sent to your email and choose a new password."
       }
       footer={
         <Link
@@ -110,6 +103,28 @@ export function ResetPasswordPage() {
         </div>
       ) : (
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+          <Input
+            id="email"
+            label="Email address"
+            type="email"
+            placeholder="you@example.com"
+            autoComplete="email"
+            error={errors.email?.message}
+            {...register("email")}
+          />
+
+          <Input
+            id="code"
+            label="8-digit reset code"
+            type="text"
+            inputMode="numeric"
+            placeholder="Enter your reset code"
+            autoComplete="one-time-code"
+            maxLength={8}
+            error={errors.code?.message}
+            {...register("code")}
+          />
+
           <Input
             id="password"
             label="New password"
@@ -147,6 +162,16 @@ export function ResetPasswordPage() {
             <LockKeyhole size={18} />
             {isSubmitting ? "Updating password..." : "Reset password"}
           </Button>
+
+          <p className="text-center text-sm text-slate-500">
+            Didn't receive a code?{" "}
+            <Link
+              to="/forgot-password"
+              className="font-semibold text-emerald-700 hover:text-emerald-800"
+            >
+              Request another
+            </Link>
+          </p>
         </form>
       )}
     </AuthLayout>
